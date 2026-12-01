@@ -9,7 +9,7 @@
   body { margin: 0; height: 100vh; display: flex; font-family: "gg sans", "Segoe UI", system-ui, sans-serif; background: #313338; color: #dbdee1; overflow: hidden; }
 
   /* Server-Leiste */
-  #servers { width: 72px; background: #1e1f22; padding: 12px 0; display: flex; flex-direction: column; align-items: center; gap: 8px; overflow-y: auto; flex-shrink: 0; scrollbar-width: none; }
+  #servers { width: 72px; background: #1e1f22; padding: 12px 0; display: flex; flex-direction: column; align-items: center; gap: 8px; overflow: hidden; flex-shrink: 0; }
   .slot { width: 48px; height: 48px; border-radius: 50%; background: #313338; border: 0; padding: 0; cursor: pointer; overflow: hidden; position: relative; transition: border-radius .15s, background .15s; flex-shrink: 0; }
   .slot:hover, .slot.active { border-radius: 16px; }
   .slot img { width: 100%; height: 100%; object-fit: cover; display: block; }
@@ -57,10 +57,9 @@
   </main>
 
 <script>
-const SLOT_COUNT = 5;                      // Anzahl Slots (hier ändern)
+const slotCount = () => Math.max(1, Math.floor((innerHeight - 24 - 66 + 8) / 56));  // füllt die Leiste bis zum unteren Rand
 const KEY = 'server-icons-v1';
-let slots = JSON.parse(localStorage.getItem(KEY) || 'null') || Array(SLOT_COUNT).fill(null);
-while (slots.length < SLOT_COUNT) slots.push(null);
+let slots = JSON.parse(localStorage.getItem(KEY) || 'null') || [];
 let images = [], active = null;
 
 const nav = document.getElementById('servers');
@@ -75,7 +74,8 @@ function renderServers() {
   home.innerHTML = '<svg width="28" height="20" viewBox="0 0 28 20" fill="currentColor"><path d="M23.7 1.7A23 23 0 0 0 17.9 0l-.8 1.6a21 21 0 0 0-6.2 0L10.1 0A23 23 0 0 0 4.3 1.7C.6 7.200-.4 12.600.1 18a23 23 0 0 0 7.100 3.600l1.500-2.500a15 15 0 0 1-2.400-1.200l.6-.4a16.500 16.500 0 0 0 14.200 0l.6.400c-.8.500-1.600.9-2.400 1.200l1.500 2.500A23 23 0 0 0 27.900 18c.6-6.300-1-11.700-4.200-16.300ZM9.400 14.700c-1.400 0-2.500-1.300-2.500-2.800s1.100-2.800 2.500-2.800 2.500 1.300 2.500 2.800-1.100 2.800-2.500 2.800Zm9.200 0c-1.400 0-2.500-1.300-2.500-2.800s1.100-2.800 2.500-2.800 2.500 1.300 2.500 2.800-1.100 2.800-2.500 2.800Z" transform="translate(0 -1)"/></svg>';
   nav.append(home);
   const sep = document.createElement('div'); sep.className = 'sep'; nav.append(sep);
-  slots.forEach((src, i) => {
+  while (slots.length < slotCount()) slots.push(null);
+  slots.slice(0, slotCount()).forEach((src, i) => {
     const b = document.createElement('button');
     b.className = 'slot' + (src ? '' : ' empty') + (active === i ? ' active' : '');
     if (src) b.innerHTML = `<img src="${src}" alt="">`; else b.textContent = '+';
@@ -96,8 +96,35 @@ function openPicker(i) {
     b.onclick = () => { slots[i] = 'images/' + encodeURIComponent(name); save(); close(); };
     grid.append(b);
   });
+  const live = document.createElement('div');
+  live.innerHTML = `<h2 style="margin-top:20px">Echten Server laden</h2>
+    <p>Einladungslink oder Code einfügen (z. B. discord.gg/abc123). Das Icon wird live von Discord geholt.</p>
+    <div style="display:flex;gap:6px"><input id="inv" placeholder="discord.gg/…" style="flex:1;min-width:0;padding:8px;border:0;border-radius:4px;background:#1e1f22;color:#dbdee1;font:inherit"><button class="btn" id="invGo" style="margin:0;width:auto;padding:8px 12px">Laden</button></div>
+    <div id="invOut" style="margin-top:10px;font-size:13px"></div>`;
+  inner.append(live);
+  const go = async () => {
+    const out = live.querySelector('#invOut');
+    const code = live.querySelector('#inv').value.trim().replace(/[?#].*$/, '').replace(/\/+$/, '').split('/').pop();
+    if (!/^[\w-]{2,}$/.test(code)) { out.textContent = 'Ungültiger Einladungslink.'; return; }
+    out.textContent = 'Lade…';
+    try {
+      const r = await fetch('https://discord.com/api/v10/invites/' + encodeURIComponent(code));
+      if (!r.ok) throw new Error('nicht gefunden');
+      const g = (await r.json()).guild;
+      if (!g || !g.icon) { out.textContent = (g ? g.name : 'Server') + ' hat kein Icon.'; return; }
+      const url = `https://cdn.discordapp.com/icons/${g.id}/${g.icon}.png?size=256`;
+      out.innerHTML = `<div style="display:flex;align-items:center;gap:10px"><img src="${url}" width="64" height="64" style="border-radius:12px"><div></div></div>`;
+      out.querySelector('div div').textContent = g.name;
+      const use = document.createElement('button'); use.className = 'btn'; use.textContent = 'Als Icon verwenden';
+      use.onclick = () => { slots[i] = url; save(); close(); };
+      const dl = document.createElement('a'); dl.href = url; dl.target = '_blank'; dl.rel = 'noopener'; dl.textContent = 'Bild öffnen / speichern'; dl.style.cssText = 'display:block;margin-top:8px;color:#00a8fc;font-size:13px';
+      out.append(use, dl);
+    } catch (e) { out.textContent = 'Konnte den Server nicht laden (Link abgelaufen oder ungültig).'; }
+  };
+  live.querySelector('#invGo').onclick = go;
+  live.querySelector('#inv').onkeydown = e => { if (e.key === 'Enter') go(); };
   if (slots[i]) {
-    const r = document.createElement('button'); r.className = 'btn danger'; r.textContent = 'Icon entfernen';
+    const r =document.createElement('button'); r.className = 'btn danger'; r.textContent = 'Icon entfernen';
     r.onclick = () => { slots[i] = null; save(); close(); };
     inner.append(r);
   }
@@ -110,6 +137,7 @@ function close() { active = null; picker.classList.remove('open'); renderServers
 // Bildliste: vom Dev-Server (/images.json) bzw. gebaut als images.json
 fetch('images.json').then(r => r.json()).then(l => images = l).catch(() => {}).finally(renderServers);
 renderServers();
+addEventListener('resize', renderServers);
 </script>
 </body>
 </html>
