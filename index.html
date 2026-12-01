@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Server-Icon Vorschau</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; height: 100vh; display: flex; font-family: "gg sans", "Segoe UI", system-ui, sans-serif; background: #313338; color: #dbdee1; overflow: hidden; }
+
+  /* Server-Leiste */
+  #servers { width: 72px; background: #1e1f22; padding: 12px 0; display: flex; flex-direction: column; align-items: center; gap: 8px; overflow-y: auto; flex-shrink: 0; scrollbar-width: none; }
+  .slot { width: 48px; height: 48px; border-radius: 50%; background: #313338; border: 0; padding: 0; cursor: pointer; overflow: hidden; position: relative; transition: border-radius .15s, background .15s; flex-shrink: 0; }
+  .slot:hover, .slot.active { border-radius: 16px; }
+  .slot img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .slot.home { background: #5865f2; color: #fff; display: grid; place-items: center; }
+  .slot.empty { background: transparent; border: 2px dashed #4e5058; color: #80848e; font-size: 24px; line-height: 1; }
+  .slot.empty:hover, .slot.empty.active { border-color: #23a559; color: #23a559; }
+  .sep { width: 32px; height: 2px; background: #35363c; border-radius: 1px; flex-shrink: 0; }
+
+  /* Picker */
+  #picker { width: 0; overflow: hidden; background: #2b2d31; transition: width .2s; flex-shrink: 0; }
+  #picker.open { width: 300px; }
+  #picker .inner { width: 300px; padding: 16px; height: 100%; overflow-y: auto; }
+  #picker h2 { margin: 0 0 4px; font-size: 16px; color: #f2f3f5; }
+  #picker p { margin: 0 0 12px; font-size: 13px; color: #949ba4; }
+  .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .grid button { aspect-ratio: 1; border: 2px solid transparent; border-radius: 8px; padding: 0; background: #1e1f22; cursor: pointer; overflow: hidden; }
+  .grid button:hover { border-color: #5865f2; }
+  .grid img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .btn { margin-top: 12px; width: 100%; padding: 8px; border: 0; border-radius: 4px; background: #4e5058; color: #fff; cursor: pointer; font: inherit; font-size: 14px; }
+  .btn:hover { background: #6d6f78; }
+  .btn.danger { background: #da373c; }
+  .btn.danger:hover { background: #a12828; }
+
+  /* Deko: Kanalliste + Chat */
+  #channels { width: 240px; background: #2b2d31; flex-shrink: 0; }
+  #channels .head { height: 48px; padding: 0 16px; display: flex; align-items: center; font-weight: 600; border-bottom: 1px solid #1f2023; color: #f2f3f5; }
+  #channels .ch { padding: 6px 16px; margin: 2px 8px; border-radius: 4px; color: #949ba4; font-size: 15px; }
+  #channels .ch.on { background: #404249; color: #fff; }
+  #main { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+  #main .head { height: 48px; padding: 0 16px; display: flex; align-items: center; border-bottom: 1px solid #26272b; font-weight: 600; color: #f2f3f5; }
+  #main .body { flex: 1; display: grid; place-items: center; color: #6d6f78; text-align: center; padding: 24px; }
+  @media (max-width: 800px) { #channels { display: none; } }
+</style>
+</head>
+<body>
+  <nav id="servers"></nav>
+  <aside id="picker"><div class="inner"></div></aside>
+  <div id="channels">
+    <div class="head">Mein Server</div>
+    <div class="ch on"># allgemein</div><div class="ch"># off-topic</div><div class="ch"># memes</div>
+  </div>
+  <main id="main">
+    <div class="head"># allgemein</div>
+    <div class="body">Klick links auf einen leeren Slot,<br>um ein Server-Icon auszuwählen.</div>
+  </main>
+
+<script>
+const SLOT_COUNT = 5;                      // Anzahl Slots (hier ändern)
+const KEY = 'server-icons-v1';
+let slots = JSON.parse(localStorage.getItem(KEY) || 'null') || Array(SLOT_COUNT).fill(null);
+while (slots.length < SLOT_COUNT) slots.push(null);
+let images = [], active = null;
+
+const nav = document.getElementById('servers');
+const picker = document.getElementById('picker');
+const inner = picker.querySelector('.inner');
+const save = () => localStorage.setItem(KEY, JSON.stringify(slots));
+
+function renderServers() {
+  nav.innerHTML = '';
+  const home = document.createElement('button');
+  home.className = 'slot home';
+  home.innerHTML = '<svg width="28" height="20" viewBox="0 0 28 20" fill="currentColor"><path d="M23.7 1.7A23 23 0 0 0 17.9 0l-.8 1.6a21 21 0 0 0-6.2 0L10.1 0A23 23 0 0 0 4.3 1.7C.6 7.200-.4 12.600.1 18a23 23 0 0 0 7.100 3.600l1.500-2.500a15 15 0 0 1-2.400-1.200l.6-.4a16.500 16.500 0 0 0 14.200 0l.6.400c-.8.500-1.600.9-2.400 1.200l1.500 2.500A23 23 0 0 0 27.900 18c.6-6.300-1-11.700-4.200-16.300ZM9.400 14.700c-1.400 0-2.500-1.300-2.500-2.800s1.100-2.800 2.500-2.800 2.500 1.300 2.500 2.800-1.100 2.800-2.500 2.800Zm9.200 0c-1.400 0-2.500-1.300-2.500-2.800s1.100-2.800 2.500-2.800 2.500 1.300 2.500 2.800-1.100 2.800-2.500 2.800Z" transform="translate(0 -1)"/></svg>';
+  nav.append(home);
+  const sep = document.createElement('div'); sep.className = 'sep'; nav.append(sep);
+  slots.forEach((src, i) => {
+    const b = document.createElement('button');
+    b.className = 'slot' + (src ? '' : ' empty') + (active === i ? ' active' : '');
+    if (src) b.innerHTML = `<img src="${src}" alt="">`; else b.textContent = '+';
+    b.onclick = () => openPicker(i);
+    nav.append(b);
+  });
+}
+
+function openPicker(i) {
+  active = i;
+  renderServers();
+  inner.innerHTML = `<h2>Icon für Slot ${i + 1}</h2><p>Bilder aus dem Ordner <code>images/</code></p><div class="grid"></div>`;
+  const grid = inner.querySelector('.grid');
+  if (!images.length) grid.outerHTML = '<p>Keine Bilder gefunden. Lege Dateien in <code>images/</code> und starte <code>npm start</code> neu bzw. <code>npm run build</code>.</p>';
+  images.forEach(name => {
+    const b = document.createElement('button');
+    b.innerHTML = `<img src="images/${encodeURIComponent(name)}" alt="${name}" title="${name}">`;
+    b.onclick = () => { slots[i] = 'images/' + encodeURIComponent(name); save(); close(); };
+    grid.append(b);
+  });
+  if (slots[i]) {
+    const r = document.createElement('button'); r.className = 'btn danger'; r.textContent = 'Icon entfernen';
+    r.onclick = () => { slots[i] = null; save(); close(); };
+    inner.append(r);
+  }
+  const c = document.createElement('button'); c.className = 'btn'; c.textContent = 'Schließen'; c.onclick = close;
+  inner.append(c);
+  picker.classList.add('open');
+}
+function close() { active = null; picker.classList.remove('open'); renderServers(); }
+
+// Bildliste: vom Dev-Server (/images.json) bzw. gebaut als images.json
+fetch('images.json').then(r => r.json()).then(l => images = l).catch(() => {}).finally(renderServers);
+renderServers();
+</script>
+</body>
+</html>
