@@ -84,7 +84,8 @@ function renderServers() {
   });
 }
 
-function openPicker(i) {
+async function openPicker(i) {
+  await loadImages();
   active = i;
   renderServers();
   inner.innerHTML = `<h2>Icon für Slot ${i + 1}</h2><p>Bilder aus dem Ordner <code>images/</code></p><div class="grid"></div>`;
@@ -135,7 +136,18 @@ function openPicker(i) {
 function close() { active = null; picker.classList.remove('open'); renderServers(); }
 
 // Bildliste: vom Dev-Server (/images.json) bzw. gebaut als images.json
-fetch('images.json').then(r => r.json()).then(l => images = l).catch(() => {}).finally(renderServers);
+// Wird bei jedem Öffnen der Auswahl neu geladen: erst Ordnerlisting (Live Server u. ä.), sonst images.json (npm start live / gebaut)
+const IMG_RE = /\.(png|jpe?g|gif|webp|svg|avif)$/i;
+async function loadImages() {
+  try {
+    const t = await (await fetch('images/', { cache: 'no-store' })).text();
+    const l = [...new DOMParser().parseFromString(t, 'text/html').querySelectorAll('a[href]')]
+      .map(a => decodeURIComponent(a.getAttribute('href').split('?')[0].split('/').pop())).filter(n => IMG_RE.test(n));
+    if (l.length) { images = [...new Set(l)].sort(); return; }
+  } catch {}
+  try { images = await (await fetch('images.json', { cache: 'no-store' })).json(); } catch {}
+}
+loadImages().finally(renderServers);
 renderServers();
 addEventListener('resize', renderServers);
 </script>
